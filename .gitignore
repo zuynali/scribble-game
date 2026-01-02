@@ -1,0 +1,35 @@
+cat > .gitignore << 'EOF'
+# Build directories
+build/
+cmake-build-*/
+*.o
+*.a
+*.so
+*.exe
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Database files (don't commit these)
+*.dat
+players.dat
+rooms.dat
+history.dat
+
+# Logs
+*.log
+server.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Backup files
+*~
+*.bak
+EOF
+
