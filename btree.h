@@ -7,6 +7,7 @@
 #include <string>
 #include <algorithm>
 #include <sstream>
+#include <cstdio>
 
 using namespace std;
 
@@ -422,26 +423,50 @@ public:
         }
     }
 
+    // ✅ FIXED: Atomic write to prevent corruption
     void saveToDisk()
     {
-        ofstream file(fileName);
+        // Write to temporary file first
+        string tempFileName = fileName + ".tmp";
+        
+        ofstream file(tempFileName);
         if (!file.is_open())
         {
-            cerr << "Error: Cannot open file for writing: " << fileName << endl;
+            cerr << "Error: Cannot open temp file for writing: " << tempFileName << endl;
             return;
         }
 
-        // Write header
-        file << "BTREE_V1" << endl;
-        file << minDegree << endl;
-
-        // Save tree structure
-        if (root != nullptr)
+        try
         {
-            saveNode(root, file, 0);
-        }
+            // Write header
+            file << "BTREE_V1" << endl;
+            file << minDegree << endl;
 
-        file.close();
+            // Save tree structure
+            if (root != nullptr)
+            {
+                saveNode(root, file, 0);
+            }
+
+            file.close();
+
+            // ✅ ATOMIC OPERATION: Only if write succeeded, replace original file
+            // Use rename which is atomic on most filesystems
+            if (std::rename(tempFileName.c_str(), fileName.c_str()) != 0)
+            {
+                cerr << "Error: Failed to rename temp file to " << fileName << endl;
+                // Try to remove temp file if rename failed
+                std::remove(tempFileName.c_str());
+                return;
+            }
+        }
+        catch (const std::exception& e)
+        {
+            cerr << "Error during save: " << e.what() << endl;
+            file.close();
+            // Clean up temp file on error
+            std::remove(tempFileName.c_str());
+        }
     }
 
     void loadFromDisk()
@@ -453,43 +478,58 @@ public:
             return;
         }
 
-        string line;
-
-        // Read and verify header
-        if (!getline(file, line) || line != "BTREE_V1")
+        try
         {
-            cerr << "Warning: Invalid B-Tree file format, starting fresh" << endl;
+            string line;
+
+            // Read and verify header
+            if (!getline(file, line) || line != "BTREE_V1")
+            {
+                cerr << "Warning: Invalid B-Tree file format, starting fresh" << endl;
+                file.close();
+                return;
+            }
+
+            // Read min degree
+            int savedDegree;
+            file >> savedDegree;
+            file.ignore(); // Skip newline
+
+            if (savedDegree != minDegree)
+            {
+                cerr << "Warning: B-Tree degree mismatch (saved: " << savedDegree
+                     << ", current: " << minDegree << "), starting fresh" << endl;
+                file.close();
+                return;
+            }
+
+            // Load root node
+            if (root != nullptr)
+            {
+                delete root;
+                root = nullptr;
+            }
+
+            root = loadNode(file, 0);
+
             file.close();
-            return;
+
+            if (root != nullptr)
+            {
+                cout << "✓ Loaded B-Tree from " << fileName << endl;
+            }
         }
-
-        // Read min degree
-        int savedDegree;
-        file >> savedDegree;
-        file.ignore(); // Skip newline
-
-        if (savedDegree != minDegree)
+        catch (const std::exception& e)
         {
-            cerr << "Warning: B-Tree degree mismatch (saved: " << savedDegree
-                 << ", current: " << minDegree << "), starting fresh" << endl;
+            cerr << "Error loading B-Tree: " << e.what() << endl;
             file.close();
-            return;
-        }
-
-        // Load root node
-        if (root != nullptr)
-        {
-            delete root;
-            root = nullptr;
-        }
-
-        root = loadNode(file, 0);
-
-        file.close();
-
-        if (root != nullptr)
-        {
-            cout << "âœ“ Loaded B-Tree from " << fileName << endl;
+            
+            // On load error, start fresh
+            if (root != nullptr)
+            {
+                delete root;
+                root = nullptr;
+            }
         }
     }
 };

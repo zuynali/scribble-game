@@ -5,6 +5,7 @@
 #include "json.hpp"
 #include "database_manager.h"
 #include "game_logic.h"
+#include "webrtc_signaling.h"
 #include <set>
 #include <map>
 #include <mutex>
@@ -14,6 +15,8 @@
 #include <algorithm>
 #include <thread>
 #include <chrono>
+#include <future>
+#include <atomic>
 
 using json = nlohmann::json;
 
@@ -27,9 +30,13 @@ private:
     std::map<std::string, crow::websocket::connection *> playerToConn;
     std::map<std::string, std::set<crow::websocket::connection *>> roomConnections;
 
-    // âœ… NEW: Timer tracking for automatic turn advancement
-    std::map<std::string, std::thread> roomTimers;
-    std::map<std::string, bool> timerActive;
+    // ✅ FIXED: Timer tracking with proper thread management
+    std::map<std::string, std::future<void>> roomTimers;
+    std::map<std::string, std::atomic<bool>> timerActive;
+    std::map<std::string, std::chrono::steady_clock::time_point> turnStartTimes;
+
+    // ✅ NEW: WebRTC Signaling
+    WebRTCSignaling webrtcSignaling;
 
     // Thread safety
     std::mutex connectionsMutex;
@@ -45,19 +52,21 @@ public:
 
     ~WebSocketServer()
     {
-        // Stop all timers
+        // ✅ FIXED: Properly stop all timers before destruction
         std::lock_guard<std::mutex> lock(timerMutex);
         for (auto &pair : timerActive)
         {
-            pair.second = false;
+            pair.second.store(false);
         }
+        // Wait for all futures to complete
         for (auto &pair : roomTimers)
         {
-            if (pair.second.joinable())
+            if (pair.second.valid())
             {
-                pair.second.join();
+                pair.second.wait();
             }
         }
+        roomTimers.clear();
     }
 
     // Generate unique room ID
@@ -90,77 +99,118 @@ public:
         return "P_" + std::to_string(std::time(nullptr)) + "_" + std::to_string(rand() % 10000);
     }
 
-    // âœ… NEW: Start turn timer
-    // In the startTurnTimer function, modify to:
+    // ✅ FIXED: Proper timer implementation with time tracking
     void startTurnTimer(const std::string &roomID)
     {
         // Stop existing timer if any
         stopTurnTimer(roomID);
 
         std::lock_guard<std::mutex> lock(timerMutex);
-        timerActive[roomID] = true;
-
-        roomTimers[roomID] = std::thread([this, roomID]()
-                                         {
-        CROW_LOG_INFO << "⏰ Timer started for room " << roomID;
-        auto endTime = std::chrono::steady_clock::now() + 
-                      std::chrono::seconds(GameLogic::TURN_DURATION);
         
-        while (timerActive[roomID]) {
-            auto now = std::chrono::steady_clock::now();
-            auto remaining = std::chrono::duration_cast<std::chrono::seconds>(endTime - now);
+        // Record start time for score calculation
+        turnStartTimes[roomID] = std::chrono::steady_clock::now();
+        
+        // Create atomic bool for this room
+        timerActive[roomID].store(true);
+
+        // ✅ FIXED: Use std::async instead of detached threads
+        roomTimers[roomID] = std::async(std::launch::async, [this, roomID]()
+        {
+            CROW_LOG_INFO << "⏰ Timer started for room " << roomID;
+            auto endTime = std::chrono::steady_clock::now() + 
+                          std::chrono::seconds(GameLogic::TURN_DURATION);
             
-            // Send time updates to clients every second
-            if (remaining.count() % 5 == 0) { // Every 5 seconds
-                json timeUpdate = {
-                    {"type", "TIME_UPDATE"},
-                    {"remaining", remaining.count()}
-                };
-                broadcastToRoom(roomID, timeUpdate);
-            }
-            
-            if (now >= endTime) {
-                // Time's up! Move to next turn
-                CROW_LOG_INFO << "⏰ Timer expired for room " << roomID;
+            while (timerActive[roomID].load(std::memory_order_acquire))
+            {
+                auto now = std::chrono::steady_clock::now();
+                auto remaining = std::chrono::duration_cast<std::chrono::seconds>(endTime - now);
                 
-                // Check if word was guessed
-                Room room = db.getRoom(roomID);
-                bool wordGuessed = false;
-                // You might need to track if word was guessed
-                
-                if (!wordGuessed) {
-                    nextTurn(roomID);
+                // Send time updates to clients every 5 seconds
+                if (remaining.count() > 0 && remaining.count() % 5 == 0)
+                {
+                    json timeUpdate = {
+                        {"type", "TIME_UPDATE"},
+                        {"remaining", remaining.count()}
+                    };
+                    broadcastToRoom(roomID, timeUpdate);
                 }
-                break;
+                
+                if (now >= endTime)
+                {
+                    // Time's up! Move to next turn
+                    CROW_LOG_INFO << "⏰ Timer expired for room " << roomID;
+                    
+                    try
+                    {
+                        Room room = db.getRoom(roomID);
+                        if (room.status == "IN_PROGRESS")
+                        {
+                            nextTurn(roomID);
+                        }
+                    }
+                    catch (const std::exception& e)
+                    {
+                        CROW_LOG_ERROR << "Error in timer callback: " << e.what();
+                    }
+                    break;
+                }
+                
+                // Sleep for 1 second
+                std::this_thread::sleep_for(std::chrono::seconds(1));
             }
-            std::this_thread::sleep_for(std::chrono::seconds(1)); // Check every second
-        }
-        
-        timerActive[roomID] = false;
-        CROW_LOG_INFO << "⏰ Timer stopped for room " << roomID; });
-
-        // Detach thread to avoid blocking
-        roomTimers[roomID].detach();
+            
+            CROW_LOG_INFO << "⏰ Timer stopped for room " << roomID;
+        });
     }
 
-    // âœ… NEW: Stop turn timer
+    // ✅ FIXED: Proper timer cleanup
     void stopTurnTimer(const std::string &roomID)
     {
         std::lock_guard<std::mutex> lock(timerMutex);
 
-        if (timerActive.find(roomID) != timerActive.end())
+        // Signal timer to stop
+        auto activeIt = timerActive.find(roomID);
+        if (activeIt != timerActive.end())
         {
-            timerActive[roomID] = false;
-
-            if (roomTimers.find(roomID) != roomTimers.end() &&
-                roomTimers[roomID].joinable())
-            {
-                roomTimers[roomID].join();
-            }
-
-            roomTimers.erase(roomID);
-            timerActive.erase(roomID);
+            activeIt->second.store(false, std::memory_order_release);
         }
+
+        // Wait for timer thread to finish
+        auto timerIt = roomTimers.find(roomID);
+        if (timerIt != roomTimers.end() && timerIt->second.valid())
+        {
+            try
+            {
+                timerIt->second.wait();
+            }
+            catch (const std::exception& e)
+            {
+                CROW_LOG_ERROR << "Error stopping timer: " << e.what();
+            }
+            roomTimers.erase(timerIt);
+        }
+
+        // Clean up tracking data
+        timerActive.erase(roomID);
+        turnStartTimes.erase(roomID);
+    }
+
+    // ✅ FIXED: Calculate actual time remaining
+    int getTimeRemaining(const std::string& roomID)
+    {
+        std::lock_guard<std::mutex> lock(timerMutex);
+        
+        auto it = turnStartTimes.find(roomID);
+        if (it == turnStartTimes.end())
+        {
+            return 0;
+        }
+        
+        auto now = std::chrono::steady_clock::now();
+        auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - it->second);
+        int remaining = GameLogic::TURN_DURATION - elapsed.count();
+        
+        return std::max(0, remaining);
     }
 
     // Send JSON message to specific connection
@@ -267,6 +317,9 @@ public:
             room.scores[playerID] = 0;
             db.createRoom(room);
 
+            // ✅ Add player to WebRTC signaling
+            webrtcSignaling.addPeer(playerID, room.roomID);
+
             {
                 std::lock_guard<std::mutex> lock(connectionsMutex);
                 connToPlayer[conn] = playerID;
@@ -290,18 +343,19 @@ public:
                                                    {"username", p.username},
                                                    {"score", room.scores[pid]}});
                 }
-                catch (...)
+                catch (const std::exception& e)
                 {
+                    CROW_LOG_WARNING << "Error getting player: " << e.what();
                 }
             }
 
             sendToConnection(conn, response);
-            CROW_LOG_INFO << "âœ“ Room created: " << room.roomID << " by " << playerName;
+            CROW_LOG_INFO << "✓ Room created: " << room.roomID << " by " << playerName;
         }
         catch (const std::exception &e)
         {
             CROW_LOG_ERROR << "Error creating room: " << e.what();
-            sendError(conn, "Failed to create room");
+            sendError(conn, "Failed to create room: " + std::string(e.what()));
         }
     }
 
@@ -339,6 +393,9 @@ public:
             room.scores[playerID] = 0;
             db.updateRoom(room);
 
+            // ✅ Add player to WebRTC signaling
+            webrtcSignaling.addPeer(playerID, roomID);
+
             {
                 std::lock_guard<std::mutex> lock(connectionsMutex);
                 connToPlayer[conn] = playerID;
@@ -356,8 +413,9 @@ public:
                                        {"username", p.username},
                                        {"score", room.scores[pid]}});
                 }
-                catch (...)
+                catch (const std::exception& e)
                 {
+                    CROW_LOG_WARNING << "Error getting player: " << e.what();
                 }
             }
 
@@ -370,6 +428,14 @@ public:
                 {"players", players}};
             sendToConnection(conn, response);
 
+            // ✅ Send WebRTC peer list to new player
+            std::vector<std::string> peers = webrtcSignaling.getPeersInRoom(roomID);
+            json peerMessage = {
+                {"type", "WEBRTC_PEERS"},
+                {"peers", peers}
+            };
+            sendToConnection(conn, peerMessage);
+
             json broadcast = {
                 {"type", "PLAYER_JOINED"},
                 {"playerID", playerID},
@@ -378,7 +444,7 @@ public:
                 {"players", players}};
             broadcastToRoom(roomID, broadcast, playerID);
 
-            CROW_LOG_INFO << "âœ“ " << playerName << " joined room " << roomID;
+            CROW_LOG_INFO << "✓ " << playerName << " joined room " << roomID;
         }
         catch (const std::runtime_error &e)
         {
@@ -387,7 +453,7 @@ public:
         catch (const std::exception &e)
         {
             CROW_LOG_ERROR << "Error joining room: " << e.what();
-            sendError(conn, "Failed to join room");
+            sendError(conn, "Failed to join room: " + std::string(e.what()));
         }
     }
 
@@ -405,6 +471,7 @@ public:
                 if (it == connToPlayer.end())
                 {
                     CROW_LOG_ERROR << "Connection not found in map";
+                    sendError(conn, "Invalid connection");
                     return;
                 }
 
@@ -422,6 +489,7 @@ public:
                 if (roomID.empty())
                 {
                     CROW_LOG_ERROR << "Room not found for player: " << playerID;
+                    sendError(conn, "Not in a room");
                     return;
                 }
             }
@@ -452,8 +520,9 @@ public:
                 Player drawer = db.getPlayer(room.currentDrawerID);
                 drawerName = drawer.username;
             }
-            catch (...)
+            catch (const std::exception& e)
             {
+                CROW_LOG_WARNING << "Error getting drawer: " << e.what();
             }
 
             json broadcast = {
@@ -470,7 +539,7 @@ public:
                 {"word", room.currentWord}};
             sendToPlayer(room.currentDrawerID, wordMessage);
 
-            // âœ… Start timer
+            // ✅ Start timer
             startTurnTimer(roomID);
 
             CROW_LOG_INFO << "Game started successfully in room " << roomID;
@@ -478,7 +547,7 @@ public:
         catch (const std::exception &e)
         {
             CROW_LOG_ERROR << "Error starting game: " << e.what();
-            sendError(conn, "Failed to start game");
+            sendError(conn, "Failed to start game: " + std::string(e.what()));
         }
     }
 
@@ -535,7 +604,7 @@ public:
         }
         catch (const std::exception &e)
         {
-            // Silently ignore
+            CROW_LOG_ERROR << "Error handling draw: " << e.what();
         }
     }
 
@@ -575,26 +644,19 @@ public:
 
             Player player = db.getPlayer(playerID);
 
-            // Convert to lowercase for comparison
-            std::string lowerGuess = guess;
-            std::transform(lowerGuess.begin(), lowerGuess.end(), lowerGuess.begin(), ::tolower);
-            std::string correctWord = room.currentWord;
-            std::transform(correctWord.begin(), correctWord.end(), correctWord.begin(), ::tolower);
-
             if (GameLogic::isCloseGuess(guess, room.currentWord))
             {
-                // ✅ FIXED: Calculate score based on time remaining
-                int timeRemaining = 80; // Default - you should track actual time
+                // ✅ FIXED: Calculate score based on actual time remaining
+                int timeRemaining = getTimeRemaining(roomID);
                 int points = GameLogic::calculateScore(timeRemaining, GameLogic::TURN_DURATION);
 
                 room.scores[playerID] += points;
                 db.updateRoom(room);
 
-                // ✅ FIXED: Update player's total score
                 player.totalScore += points;
                 db.updatePlayer(player);
 
-                // ✅ FIXED: Give drawer bonus
+                // Give drawer bonus
                 if (room.scores.find(room.currentDrawerID) != room.scores.end())
                 {
                     int drawerBonus = GameLogic::calculateDrawerBonus(1, room.playerIDs.size());
@@ -604,7 +666,6 @@ public:
                     drawer.totalScore += drawerBonus;
                     db.updatePlayer(drawer);
 
-                    // Notify drawer about bonus
                     json bonusMsg = {
                         {"type", "DRAWER_BONUS"},
                         {"bonus", drawerBonus},
@@ -618,10 +679,8 @@ public:
                     {"playerName", player.username},
                     {"word", room.currentWord},
                     {"points", points},
-                    {"scores", json::object()} // Add scores to response
-                };
+                    {"scores", json::object()}};
 
-                // Add all scores to the broadcast
                 for (const auto &pid : room.playerIDs)
                 {
                     if (room.scores.find(pid) != room.scores.end())
@@ -631,15 +690,12 @@ public:
                 }
 
                 broadcastToRoom(roomID, broadcast);
-
-                // ✅ FIXED: Update scores in database
                 db.updateRoom(room);
 
                 nextTurn(roomID);
             }
             else
             {
-                // Wrong guess, show as chat message
                 json broadcast = {
                     {"type", "CHAT_MESSAGE"},
                     {"playerID", playerID},
@@ -698,6 +754,110 @@ public:
         }
     }
 
+    // ✅ NEW: WebRTC Signaling Handlers
+    void handleWebRTCOffer(crow::websocket::connection *conn, const json &data)
+    {
+        try
+        {
+            std::string fromPlayer, toPlayer;
+            
+            {
+                std::lock_guard<std::mutex> lock(connectionsMutex);
+                auto it = connToPlayer.find(conn);
+                if (it == connToPlayer.end()) return;
+                fromPlayer = it->second;
+            }
+            
+            toPlayer = data["to"];
+            json offer = data["offer"];
+            
+            json response = webrtcSignaling.handleOffer(fromPlayer, toPlayer, offer);
+            
+            if (response.contains("error"))
+            {
+                sendError(conn, response["error"]);
+                return;
+            }
+            
+            // Forward offer to recipient
+            sendToPlayer(toPlayer, response);
+            
+            CROW_LOG_INFO << "WebRTC offer forwarded from " << fromPlayer << " to " << toPlayer;
+        }
+        catch (const std::exception &e)
+        {
+            CROW_LOG_ERROR << "Error handling WebRTC offer: " << e.what();
+        }
+    }
+
+    void handleWebRTCAnswer(crow::websocket::connection *conn, const json &data)
+    {
+        try
+        {
+            std::string fromPlayer, toPlayer;
+            
+            {
+                std::lock_guard<std::mutex> lock(connectionsMutex);
+                auto it = connToPlayer.find(conn);
+                if (it == connToPlayer.end()) return;
+                fromPlayer = it->second;
+            }
+            
+            toPlayer = data["to"];
+            json answer = data["answer"];
+            
+            json response = webrtcSignaling.handleAnswer(fromPlayer, toPlayer, answer);
+            
+            if (response.contains("error"))
+            {
+                sendError(conn, response["error"]);
+                return;
+            }
+            
+            // Forward answer to recipient
+            sendToPlayer(toPlayer, response);
+            
+            CROW_LOG_INFO << "WebRTC answer forwarded from " << fromPlayer << " to " << toPlayer;
+        }
+        catch (const std::exception &e)
+        {
+            CROW_LOG_ERROR << "Error handling WebRTC answer: " << e.what();
+        }
+    }
+
+    void handleWebRTCICE(crow::websocket::connection *conn, const json &data)
+    {
+        try
+        {
+            std::string fromPlayer, toPlayer;
+            
+            {
+                std::lock_guard<std::mutex> lock(connectionsMutex);
+                auto it = connToPlayer.find(conn);
+                if (it == connToPlayer.end()) return;
+                fromPlayer = it->second;
+            }
+            
+            toPlayer = data["to"];
+            json candidate = data["candidate"];
+            
+            json response = webrtcSignaling.handleICECandidate(fromPlayer, toPlayer, candidate);
+            
+            if (response.contains("error"))
+            {
+                sendError(conn, response["error"]);
+                return;
+            }
+            
+            // Forward ICE candidate to recipient
+            sendToPlayer(toPlayer, response);
+        }
+        catch (const std::exception &e)
+        {
+            CROW_LOG_ERROR << "Error handling WebRTC ICE: " << e.what();
+        }
+    }
+
     void nextTurn(const std::string &roomID)
     {
         try
@@ -735,8 +895,9 @@ public:
                 Player drawer = db.getPlayer(room.currentDrawerID);
                 drawerName = drawer.username;
             }
-            catch (...)
+            catch (const std::exception& e)
             {
+                CROW_LOG_WARNING << "Error getting drawer: " << e.what();
             }
 
             json broadcast = {
@@ -752,7 +913,7 @@ public:
                 {"word", room.currentWord}};
             sendToPlayer(room.currentDrawerID, wordMessage);
 
-            // âœ… Start new timer
+            // ✅ Start new timer
             startTurnTimer(roomID);
         }
         catch (const std::exception &e)
@@ -773,7 +934,6 @@ public:
             room.status = "FINISHED";
             db.updateRoom(room);
 
-            // ✅ FIXED: Find winner
             std::string winnerID = "";
             int highestScore = -1;
             std::vector<std::pair<std::string, int>> sortedScores;
@@ -790,14 +950,12 @@ public:
                 }
             }
 
-            // Sort scores descending
             std::sort(sortedScores.begin(), sortedScores.end(),
                       [](const auto &a, const auto &b)
                       {
                           return b.second < a.second;
                       });
 
-            // ✅ FIXED: Prepare leaderboard
             json leaderboard = json::array();
             for (size_t i = 0; i < sortedScores.size(); i++)
             {
@@ -836,14 +994,14 @@ public:
                     Player p = db.getPlayer(pid);
                     history.playerNames.push_back(p.username);
                 }
-                catch (...)
+                catch (const std::exception& e)
                 {
+                    CROW_LOG_WARNING << "Error getting player name: " << e.what();
                     history.playerNames.push_back("Unknown");
                 }
             }
             db.saveGameHistory(history);
 
-            // ✅ FIXED: Send game end with winner info
             json broadcast = {
                 {"type", "GAME_END"},
                 {"leaderboard", leaderboard},
@@ -851,14 +1009,14 @@ public:
                 {"winnerName", ""},
                 {"winnerScore", highestScore}};
 
-            // Get winner name
             try
             {
                 Player winner = db.getPlayer(winnerID);
                 broadcast["winnerName"] = winner.username;
             }
-            catch (...)
+            catch (const std::exception& e)
             {
+                CROW_LOG_WARNING << "Error getting winner name: " << e.what();
             }
 
             broadcastToRoom(roomID, broadcast);
@@ -871,7 +1029,6 @@ public:
         }
     }
 
-    // âœ… FIXED: Proper leave room handling
     void handleLeaveRoom(crow::websocket::connection *conn)
     {
         std::string playerID, roomID, playerName = "Unknown";
@@ -901,6 +1058,9 @@ public:
 
         if (roomID.empty())
             return;
+
+        // ✅ Remove from WebRTC signaling
+        webrtcSignaling.removePeer(playerID);
 
         try
         {
@@ -942,13 +1102,12 @@ public:
                 broadcastToRoom(roomID, broadcast);
             }
 
-            //  Send confirmation to leaving player
             json response = {
                 {"type", "LEFT_ROOM"},
                 {"message", "You left the room"}};
             sendToConnection(conn, response);
 
-            CROW_LOG_INFO << "âœ“ " << playerName << " left room " << roomID;
+            CROW_LOG_INFO << "✓ " << playerName << " left room " << roomID;
         }
         catch (const std::exception &e)
         {
@@ -996,36 +1155,43 @@ public:
                         handleChat(&conn, data);
                     } else if (type == "LEAVE_ROOM") {
                         handleLeaveRoom(&conn);
+                    } else if (type == "WEBRTC_OFFER") {
+                        handleWebRTCOffer(&conn, data);
+                    } else if (type == "WEBRTC_ANSWER") {
+                        handleWebRTCAnswer(&conn, data);
+                    } else if (type == "WEBRTC_ICE_CANDIDATE") {
+                        handleWebRTCICE(&conn, data);
                     } else {
                         CROW_LOG_WARNING << "Unknown message type: " << type;
                     }
                     
+                } catch (const json::parse_error& e) {
+                    CROW_LOG_ERROR << "JSON parse error: " << e.what();
+                    sendError(&conn, "Invalid JSON format");
                 } catch (const std::exception& e) {
                     CROW_LOG_ERROR << "Error handling message: " << e.what();
+                    sendError(&conn, "Internal server error");
                 } });
     }
 };
 
-// Add this helper function to broadcast scores
 void WebSocketServer::broadcastScores(const std::string& roomID) {
     try {
         Room room = db.getRoom(roomID);
         
-        // Build scores JSON
         json scoresArray = json::array();
         
-        // Get player names
         std::map<std::string, std::string> playerNames;
         for (const auto& pid : room.playerIDs) {
             try {
                 Player p = db.getPlayer(pid);
                 playerNames[pid] = p.username;
-            } catch (...) {
+            } catch (const std::exception& e) {
+                CROW_LOG_WARNING << "Error getting player name: " << e.what();
                 playerNames[pid] = "Player";
             }
         }
         
-        // Create score entries
         for (const auto& pid : room.playerIDs) {
             int score = 0;
             if (room.scores.find(pid) != room.scores.end()) {
@@ -1040,7 +1206,6 @@ void WebSocketServer::broadcastScores(const std::string& roomID) {
             });
         }
         
-        // Broadcast scores
         json scoreMsg = {
             {"type", "SCORES_UPDATE"},
             {"scores", scoresArray}
