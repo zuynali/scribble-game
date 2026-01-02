@@ -1,11 +1,10 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Scribble Game with Voice Chat</title>
+    <title>Scribble Game</title>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <style>
-        /* Reuse all styles from test_client.html plus new voice chat styles */
         * {
             margin: 0;
             padding: 0;
@@ -14,42 +13,244 @@
 
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            padding: 20px;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
             min-height: 100vh;
+            color: #fff;
         }
 
         .container {
             max-width: 1400px;
             margin: 0 auto;
-            background: white;
-            border-radius: 20px;
-            padding: 30px;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 20px;
         }
 
-        h1 {
-            color: #667eea;
-            text-align: center;
-            margin-bottom: 20px;
-            font-size: 36px;
+        /* Page Transitions */
+        .page {
+            display: none;
+            animation: fadeIn 0.3s ease-in;
         }
 
-        /* Voice Chat Styles */
-        .voice-controls {
+        .page.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Landing Page */
+        .landing-page {
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 15px;
-            padding: 15px;
-            background: #f8f9fa;
-            border-radius: 10px;
-            margin: 10px 0;
+            min-height: 100vh;
         }
 
-        .voice-btn {
-            padding: 12px 24px;
-            border-radius: 50px;
+        .landing-content {
+            text-align: center;
+            max-width: 500px;
+            padding: 40px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .logo {
+            font-size: 60px;
+            margin-bottom: 10px;
+        }
+
+        h1 {
+            font-size: 36px;
+            margin-bottom: 10px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .subtitle {
+            color: #aaa;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        input {
+            width: 100%;
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+            color: #fff;
+            font-size: 16px;
+            transition: all 0.3s;
+        }
+
+        input::placeholder {
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .btn {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-bottom: 10px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.15);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .divider {
+            margin: 20px 0;
+            text-align: center;
+            color: #666;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 20px;
+        }
+
+        .status-connected {
+            background: rgba(46, 204, 113, 0.2);
+            color: #2ecc71;
+        }
+
+        .status-disconnected {
+            background: rgba(231, 76, 60, 0.2);
+            color: #e74c3c;
+        }
+
+        /* Game Page */
+        .game-page {
+            padding-top: 20px;
+        }
+
+        .game-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            margin-bottom: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .room-info {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+
+        .info-item {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .info-label {
+            font-size: 12px;
+            color: #aaa;
+        }
+
+        .info-value {
+            font-size: 18px;
+            font-weight: bold;
+        }
+
+        .game-controls {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-small {
+            padding: 10px 20px;
+            font-size: 14px;
+            border-radius: 8px;
+        }
+
+        /* Voice Controls */
+        .voice-panel {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .voice-status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .voice-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #95a5a6;
+        }
+
+        .voice-indicator.active {
+            background: #2ecc71;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.6; transform: scale(1.2); }
+        }
+
+        .mute-btn {
+            padding: 12px 30px;
+            border-radius: 25px;
             border: none;
             font-weight: bold;
             cursor: pointer;
@@ -59,190 +260,268 @@
             gap: 8px;
         }
 
-        .voice-btn.muted {
-            background: #e74c3c;
-            color: white;
+        .mute-btn.muted {
+            background: rgba(231, 76, 60, 0.2);
+            color: #e74c3c;
+            border: 2px solid #e74c3c;
         }
 
-        .voice-btn.unmuted {
-            background: #2ecc71;
-            color: white;
+        .mute-btn.unmuted {
+            background: rgba(46, 204, 113, 0.2);
+            color: #2ecc71;
+            border: 2px solid #2ecc71;
         }
 
-        .voice-btn:hover {
+        .mute-btn:hover {
             transform: scale(1.05);
         }
 
-        .voice-indicator {
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            background: #95a5a6;
-            display: inline-block;
-            margin-right: 5px;
-        }
-
-        .voice-indicator.active {
-            background: #2ecc71;
-            animation: pulse 1s infinite;
-        }
-
-        @keyframes pulse {
-            0%, 100% { opacity: 1; transform: scale(1); }
-            50% { opacity: 0.7; transform: scale(1.1); }
-        }
-
-        .player-item.speaking {
-            border-left: 4px solid #2ecc71;
-            animation: speakingPulse 0.5s infinite;
-        }
-
-        @keyframes speakingPulse {
-            0%, 100% { background-color: #f8f9fa; }
-            50% { background-color: #e8f5e9; }
-        }
-
-        /* Keep all other styles from test_client.html */
-        .status {
-            padding: 15px;
-            margin-bottom: 20px;
-            border-radius: 10px;
+        /* Game Status */
+        .game-status {
             text-align: center;
-            font-weight: bold;
-        }
-
-        .status.connected { background: #d4edda; color: #155724; }
-        .status.disconnected { background: #f8d7da; color: #721c24; }
-        .status.connecting { background: #fff3cd; color: #856404; }
-
-        .section {
-            margin-bottom: 20px;
-            padding: 20px;
-            background: #f8f9fa;
+            padding: 15px;
+            background: rgba(102, 126, 234, 0.2);
             border-radius: 10px;
-        }
-
-        input, button, select {
-            padding: 12px;
-            margin: 5px;
-            border: 2px solid #ddd;
-            border-radius: 8px;
-            font-size: 14px;
-        }
-
-        button {
-            background: #667eea;
-            color: white;
-            border: none;
-            cursor: pointer;
+            margin-bottom: 20px;
             font-weight: bold;
-            transition: all 0.3s;
-            min-width: 120px;
+            border: 1px solid rgba(102, 126, 234, 0.3);
         }
 
-        button:hover:not(:disabled) {
-            background: #5568d3;
-            transform: translateY(-2px);
+        .word-display {
+            text-align: center;
+            padding: 20px;
+            background: rgba(46, 204, 113, 0.2);
+            border-radius: 10px;
+            margin-bottom: 20px;
+            border: 2px solid #2ecc71;
         }
 
-        button:disabled {
-            background: #ccc;
-            cursor: not-allowed;
+        .word-display h2 {
+            font-size: 28px;
+            color: #2ecc71;
+        }
+
+        /* Canvas Area */
+        .canvas-container {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
         }
 
         #canvas {
-            border: 3px solid #667eea;
-            border-radius: 10px;
-            cursor: crosshair;
-            background: white;
             display: block;
             margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            cursor: crosshair;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
         }
 
-        .hidden { display: none !important; }
+        /* Chat Area */
+        .chat-container {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .chat-messages {
+            height: 250px;
+            overflow-y: auto;
+            margin-bottom: 15px;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 10px;
+        }
+
+        .chat-message {
+            margin-bottom: 10px;
+            padding: 10px;
+            border-radius: 8px;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(-10px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        .chat-message.system {
+            background: rgba(52, 152, 219, 0.2);
+            color: #3498db;
+            border-left: 3px solid #3498db;
+        }
+
+        .chat-message.correct {
+            background: rgba(46, 204, 113, 0.2);
+            color: #2ecc71;
+            border-left: 3px solid #2ecc71;
+        }
+
+        .chat-message.player {
+            background: rgba(255, 255, 255, 0.05);
+            color: #fff;
+        }
+
+        .chat-input-area {
+            display: flex;
+            gap: 10px;
+        }
+
+        .chat-input-area input {
+            flex: 1;
+        }
+
+        .btn-send {
+            padding: 15px 30px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn-send:hover {
+            transform: scale(1.05);
+        }
+
+        /* Scrollbar Styling */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(102, 126, 234, 0.5);
+            border-radius: 10px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(102, 126, 234, 0.7);
+        }
+
+        .hidden {
+            display: none !important;
+        }
     </style>
 </head>
 <body>
     <div class="container">
-        <h1>🎨 Scribble Game with Voice Chat 🎤</h1>
-
-        <div id="status" class="status disconnected">
-            Disconnected - Enter server URL and click Connect
-        </div>
-
-        <!-- Connection Section -->
-        <div class="section">
-            <h2>🔌 Connection</h2>
-            <input type="text" id="serverUrl" value="ws://localhost:8000/ws" placeholder="Server URL">
-            <button onclick="connect()" id="connectBtn">Connect</button>
-            <button onclick="disconnect()" id="disconnectBtn" disabled>Disconnect</button>
-        </div>
-
-        <!-- Main Menu -->
-        <div class="section" id="mainMenu">
-            <h2>🎮 Join or Create Room</h2>
-            <div>
-                <input type="text" id="playerName" placeholder="Your Name" value="">
-                <button onclick="createRoom()" id="createBtn" disabled>Create New Room</button>
-            </div>
-            <div style="margin-top: 10px;">
-                <input type="text" id="roomCode" placeholder="Room Code (e.g., ABC123)">
-                <button onclick="joinRoom()" id="joinBtn" disabled>Join Room</button>
-            </div>
-        </div>
-
-        <!-- Game Screen -->
-        <div id="gameScreen" class="hidden">
-            <!-- Voice Controls -->
-            <div class="voice-controls">
-                <div>
-                    <span class="voice-indicator" id="voiceIndicator"></span>
-                    <span id="voiceStatus">Microphone: Checking...</span>
+        <!-- Landing Page -->
+        <div id="landingPage" class="page active">
+            <div class="landing-page">
+                <div class="landing-content">
+                    <div class="logo">🎨</div>
+                    <h1>Scribble Game</h1>
+                    <p class="subtitle">Draw, Guess, and Have Fun with Friends!</p>
+                    
+                    <span id="connectionStatus" class="status-badge status-disconnected">Connecting...</span>
+                    
+                    <div class="input-group">
+                        <input type="text" id="playerName" placeholder="Enter your name" maxlength="20">
+                    </div>
+                    
+                    <button class="btn btn-primary" id="createRoomBtn" onclick="createRoom()" disabled>
+                        🎮 Create New Room
+                    </button>
+                    
+                    <div class="divider">OR</div>
+                    
+                    <div class="input-group">
+                        <input type="text" id="roomCode" placeholder="Enter room code" maxlength="6" style="text-transform: uppercase;">
+                    </div>
+                    
+                    <button class="btn btn-secondary" id="joinRoomBtn" onclick="joinRoom()" disabled>
+                        🚪 Join Room
+                    </button>
                 </div>
-                <button class="voice-btn muted" onclick="toggleMute()" id="muteBtn">
-                    🔇 Muted
-                </button>
-            </div>
-
-            <!-- Room Info (simplified, keeping essential parts) -->
-            <div style="text-align: center; padding: 15px;">
-                <p><strong>Room:</strong> <span id="displayRoomID">-</span> | 
-                   <strong>Round:</strong> <span id="displayRound">-</span> | 
-                   <strong>Time:</strong> <span id="timerDisplay">--</span>s</p>
-                <button onclick="startGame()" id="startBtn" disabled>🎮 Start Game</button>
-                <button onclick="leaveRoom()">🚪 Leave Room</button>
-            </div>
-
-            <!-- Word Display -->
-            <div class="word-display hidden" id="wordDisplay">
-                <h2>Your word: <span id="displayWord">-</span></h2>
-            </div>
-
-            <!-- Game Status -->
-            <div style="text-align: center; padding: 10px; font-weight: bold;" id="gameStatus">
-                Waiting for host to start the game...
-            </div>
-
-            <!-- Canvas -->
-            <canvas id="canvas" width="800" height="600"></canvas>
-
-            <!-- Chat -->
-            <div style="margin-top: 20px;">
-                <div id="chatContainer" style="border: 2px solid #ddd; padding: 10px; height: 200px; overflow-y: auto; background: #f9f9f9;"></div>
-                <input type="text" id="guessInput" placeholder="Type your guess..." style="width: calc(100% - 110px);" onkeypress="handleGuessKey(event)">
-                <button onclick="sendGuess()">Send</button>
             </div>
         </div>
 
-        <!-- Log -->
-        <div class="section">
-            <h2>📝 Message Log</h2>
-            <button onclick="clearLog()">Clear Log</button>
-            <div id="log" style="background: #1e1e1e; color: #00ff00; padding: 15px; border-radius: 10px; height: 200px; overflow-y: auto; font-family: monospace; font-size: 12px;"></div>
+        <!-- Game Page -->
+        <div id="gamePage" class="page">
+            <div class="game-page">
+                <!-- Header -->
+                <div class="game-header">
+                    <div class="room-info">
+                        <div class="info-item">
+                            <span class="info-label">Room Code</span>
+                            <span class="info-value" id="displayRoomID">------</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">Round</span>
+                            <span class="info-value" id="displayRound">-/-</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="info-label">Time</span>
+                            <span class="info-value" id="timerDisplay">--s</span>
+                        </div>
+                    </div>
+                    <div class="game-controls">
+                        <button class="btn btn-primary btn-small hidden" id="startBtn" onclick="startGame()">
+                            🎮 Start Game
+                        </button>
+                        <button class="btn btn-secondary btn-small" onclick="leaveRoom()">
+                            🚪 Leave
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Voice Controls -->
+                <div class="voice-panel">
+                    <div class="voice-status">
+                        <span class="voice-indicator" id="voiceIndicator"></span>
+                        <span id="voiceStatus">Microphone: Initializing...</span>
+                    </div>
+                    <button class="mute-btn muted" id="muteBtn" onclick="toggleMute()">
+                        🔇 Muted
+                    </button>
+                </div>
+
+                <!-- Game Status -->
+                <div class="game-status" id="gameStatus">
+                    Waiting for players...
+                </div>
+
+                <!-- Word Display (only for drawer) -->
+                <div class="word-display hidden" id="wordDisplay">
+                    <h2>Your word: <span id="displayWord">-</span></h2>
+                </div>
+
+                <!-- Canvas -->
+                <div class="canvas-container">
+                    <canvas id="canvas" width="800" height="600"></canvas>
+                </div>
+
+                <!-- Chat -->
+                <div class="chat-container">
+                    <div class="chat-messages" id="chatMessages"></div>
+                    <div class="chat-input-area">
+                        <input 
+                            type="text" 
+                            id="chatInput" 
+                            placeholder="Type your guess or message..." 
+                            onkeypress="handleChatKey(event)"
+                        >
+                        <button class="btn-send" onclick="sendMessage()">Send</button>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
     <script>
+        // Configuration
+        const SERVER_URL = 'ws://localhost:8000/ws';
+
         // WebSocket and Game State
         let ws = null;
         let isConnected = false;
@@ -256,14 +535,12 @@
         const rtcConfiguration = {
             iceServers: [
                 { urls: 'stun:stun.l.google.com:19302' },
-                { urls: 'stun:stun1.l.google.com:19302' },
-                { urls: 'stun:stun2.l.google.com:19302' }
+                { urls: 'stun:stun1.l.google.com:19302' }
             ]
         };
 
-        let peerConnections = new Map(); // Map<playerID, RTCPeerConnection>
+        let peerConnections = new Map();
         let localStream = null;
-        let audioEnabled = false;
         let isMuted = true;
 
         // Canvas
@@ -277,7 +554,7 @@
         // Initialize
         window.onload = () => {
             initCanvas();
-            log('info', '🎮 Scribble Game with Voice Chat loaded');
+            connectToServer();
         };
 
         function initCanvas() {
@@ -289,6 +566,7 @@
             canvas.addEventListener('mouseout', stopDrawing);
         }
 
+        // Canvas Drawing
         function startDrawing(e) {
             if (!isMyTurn) return;
             isDrawing = true;
@@ -341,11 +619,158 @@
             ctx.stroke();
         }
 
-        // ==================== WEBRTC VOICE CHAT ====================
+        // WebSocket
+        function connectToServer() {
+            try {
+                ws = new WebSocket(SERVER_URL);
 
+                ws.onopen = () => {
+                    isConnected = true;
+                    updateConnectionStatus(true);
+                };
+
+                ws.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        handleMessage(data);
+                    } catch (e) {
+                        console.error('Parse error:', e);
+                    }
+                };
+
+                ws.onerror = () => {
+                    updateConnectionStatus(false);
+                };
+
+                ws.onclose = () => {
+                    isConnected = false;
+                    updateConnectionStatus(false);
+                    cleanupWebRTC();
+                };
+
+            } catch (e) {
+                console.error('Connection failed:', e);
+                updateConnectionStatus(false);
+            }
+        }
+
+        function updateConnectionStatus(connected) {
+            const badge = document.getElementById('connectionStatus');
+            const createBtn = document.getElementById('createRoomBtn');
+            const joinBtn = document.getElementById('joinRoomBtn');
+            
+            if (connected) {
+                badge.textContent = 'Connected';
+                badge.className = 'status-badge status-connected';
+                createBtn.disabled = false;
+                joinBtn.disabled = false;
+            } else {
+                badge.textContent = 'Disconnected';
+                badge.className = 'status-badge status-disconnected';
+                createBtn.disabled = true;
+                joinBtn.disabled = true;
+            }
+        }
+
+        function handleMessage(data) {
+            switch (data.type) {
+                case 'ROOM_CREATED':
+                case 'JOINED_ROOM':
+                    handleRoomJoined(data);
+                    break;
+                case 'WEBRTC_PEERS':
+                    handleWebRTCPeers(data);
+                    break;
+                case 'WEBRTC_OFFER':
+                    handleWebRTCOffer(data);
+                    break;
+                case 'WEBRTC_ANSWER':
+                    handleWebRTCAnswer(data);
+                    break;
+                case 'WEBRTC_ICE_CANDIDATE':
+                    handleWebRTCICE(data);
+                    break;
+                case 'GAME_STARTED':
+                    document.getElementById('gameStatus').textContent = '🎮 Game started!';
+                    break;
+                case 'YOUR_WORD':
+                    document.getElementById('displayWord').textContent = data.word;
+                    document.getElementById('wordDisplay').classList.remove('hidden');
+                    isMyTurn = true;
+                    document.getElementById('gameStatus').textContent = '✏️ Your turn to draw!';
+                    break;
+                case 'NEXT_TURN':
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    document.getElementById('wordDisplay').classList.add('hidden');
+                    isMyTurn = false;
+                    document.getElementById('gameStatus').textContent = `🎨 ${data.drawerName} is drawing...`;
+                    break;
+                case 'DRAW_UPDATE':
+                    drawRemoteStroke(data);
+                    break;
+                case 'CHAT_MESSAGE':
+                    addChatMessage('player', `${data.playerName}: ${data.message}`);
+                    break;
+                case 'CORRECT_GUESS':
+                    addChatMessage('correct', `✅ ${data.playerName} guessed correctly! +${data.points} points`);
+                    break;
+                case 'TIME_UPDATE':
+                    document.getElementById('timerDisplay').textContent = `${data.remaining}s`;
+                    break;
+                case 'GAME_END':
+                    handleGameEnd(data);
+                    break;
+                case 'PLAYER_JOINED':
+                    addChatMessage('system', `${data.playerName} joined the room`);
+                    break;
+                case 'PLAYER_LEFT':
+                    addChatMessage('system', `${data.playerName} left the room`);
+                    if (peerConnections.has(data.playerID)) {
+                        peerConnections.get(data.playerID).close();
+                        peerConnections.delete(data.playerID);
+                    }
+                    break;
+            }
+        }
+
+        async function handleRoomJoined(data) {
+            myPlayerID = data.playerID;
+            myRoomID = data.roomID;
+            myPlayerName = data.playerName;
+            isHost = (data.type === 'ROOM_CREATED');
+
+            // Switch to game page
+            document.getElementById('landingPage').classList.remove('active');
+            document.getElementById('gamePage').classList.add('active');
+
+            document.getElementById('displayRoomID').textContent = myRoomID;
+            document.getElementById('displayRound').textContent = '0/3';
+
+            if (isHost) {
+                document.getElementById('startBtn').classList.remove('hidden');
+            }
+
+            // Initialize audio
+            await initAudio();
+
+            addChatMessage('system', `✅ Joined room: ${myRoomID}`);
+        }
+
+        function handleGameEnd(data) {
+            document.getElementById('gameStatus').textContent = `🏆 ${data.winnerName} wins with ${data.winnerScore} points!`;
+            document.getElementById('wordDisplay').classList.add('hidden');
+            isMyTurn = false;
+            
+            let leaderboardMsg = '🏆 Final Scores:\n';
+            data.leaderboard.forEach((player, index) => {
+                leaderboardMsg += `${index + 1}. ${player.username}: ${player.score} points\n`;
+            });
+            addChatMessage('system', leaderboardMsg);
+        }
+
+        // WebRTC Functions
         async function initAudio() {
             try {
-                log('info', '🎤 Requesting microphone access...');
                 localStream = await navigator.mediaDevices.getUserMedia({
                     audio: {
                         echoCancellation: true,
@@ -355,27 +780,20 @@
                     video: false
                 });
 
-                log('info', '✅ Microphone access granted');
                 document.getElementById('voiceStatus').textContent = 'Microphone: Ready';
                 document.getElementById('voiceIndicator').classList.add('active');
                 
-                // Start muted by default
                 localStream.getAudioTracks().forEach(track => {
                     track.enabled = false;
                 });
 
             } catch (error) {
-                log('error', '❌ Microphone error: ' + error.message);
                 document.getElementById('voiceStatus').textContent = 'Microphone: Not Available';
-                alert('Could not access microphone. Voice chat will not work.');
             }
         }
 
         function toggleMute() {
-            if (!localStream) {
-                alert('Microphone not available');
-                return;
-            }
+            if (!localStream) return;
 
             isMuted = !isMuted;
             localStream.getAudioTracks().forEach(track => {
@@ -384,38 +802,30 @@
 
             const btn = document.getElementById('muteBtn');
             if (isMuted) {
-                btn.className = 'voice-btn muted';
+                btn.className = 'mute-btn muted';
                 btn.innerHTML = '🔇 Muted';
             } else {
-                btn.className = 'voice-btn unmuted';
+                btn.className = 'mute-btn unmuted';
                 btn.innerHTML = '🔊 Unmuted';
             }
-
-            log('info', isMuted ? '🔇 Muted' : '🔊 Unmuted');
         }
 
         function createPeerConnection(remotePeerID, isInitiator) {
-            log('info', `Creating WebRTC connection with ${remotePeerID} (initiator: ${isInitiator})`);
-
             const pc = new RTCPeerConnection(rtcConfiguration);
 
-            // Add local audio track
             if (localStream) {
                 localStream.getTracks().forEach(track => {
                     pc.addTrack(track, localStream);
                 });
             }
 
-            // Handle incoming audio
             pc.ontrack = (event) => {
-                log('info', '🔊 Received audio from ' + remotePeerID);
                 const remoteAudio = new Audio();
                 remoteAudio.srcObject = event.streams[0];
-                remoteAudio.play().catch(e => log('error', 'Error playing audio: ' + e.message));
+                remoteAudio.play().catch(e => console.error('Error playing audio'));
                 pc.remoteAudio = remoteAudio;
             };
 
-            // Handle ICE candidates
             pc.onicecandidate = (event) => {
                 if (event.candidate && ws && isConnected) {
                     ws.send(JSON.stringify({
@@ -426,17 +836,8 @@
                 }
             };
 
-            // Connection monitoring
-            pc.oniceconnectionstatechange = () => {
-                log('info', `WebRTC with ${remotePeerID}: ${pc.iceConnectionState}`);
-                if (pc.iceConnectionState === 'connected') {
-                    addChatMessage('system', '🎤 Voice chat connected');
-                }
-            };
-
             peerConnections.set(remotePeerID, pc);
 
-            // If initiator, create offer
             if (isInitiator) {
                 createAndSendOffer(remotePeerID, pc);
             }
@@ -464,15 +865,13 @@
                     }));
                 }
             } catch (error) {
-                log('error', 'Error creating offer: ' + error.message);
+                console.error('Error creating offer:', error);
             }
         }
 
         async function handleWebRTCOffer(data) {
             const fromPlayer = data.from;
             const offer = data.offer;
-
-            log('info', 'Received WebRTC offer from ' + fromPlayer);
 
             let pc = peerConnections.get(fromPlayer);
             if (!pc) {
@@ -495,7 +894,7 @@
                     }));
                 }
             } catch (error) {
-                log('error', 'Error handling offer: ' + error.message);
+                console.error('Error handling offer:', error);
             }
         }
 
@@ -504,15 +903,12 @@
             const answer = data.answer;
 
             const pc = peerConnections.get(fromPlayer);
-            if (!pc) {
-                log('error', 'No peer connection for ' + fromPlayer);
-                return;
-            }
+            if (!pc) return;
 
             try {
                 await pc.setRemoteDescription(new RTCSessionDescription(answer));
             } catch (error) {
-                log('error', 'Error handling answer: ' + error.message);
+                console.error('Error handling answer:', error);
             }
         }
 
@@ -526,14 +922,12 @@
             try {
                 await pc.addIceCandidate(new RTCIceCandidate(candidate));
             } catch (error) {
-                log('error', 'Error adding ICE candidate: ' + error.message);
+                console.error('Error adding ICE candidate:', error);
             }
         }
 
         function handleWebRTCPeers(data) {
             const peers = data.peers;
-            log('info', 'Connecting to peers: ' + peers.join(', '));
-
             peers.forEach(peerID => {
                 if (peerID !== myPlayerID && !peerConnections.has(peerID)) {
                     createPeerConnection(peerID, true);
@@ -543,7 +937,6 @@
 
         function cleanupWebRTC() {
             peerConnections.forEach((pc, peerID) => {
-                log('info', 'Closing WebRTC connection with ' + peerID);
                 pc.close();
             });
             peerConnections.clear();
@@ -553,232 +946,79 @@
             }
         }
 
-        // ==================== WEBSOCKET ====================
-
-        function connect() {
-            const url = document.getElementById('serverUrl').value;
-            if (!url) {
-                alert('Please enter server URL');
-                return;
-            }
-
-            updateStatus('connecting', '⏳ Connecting...');
-
-            try {
-                ws = new WebSocket(url);
-
-                ws.onopen = () => {
-                    isConnected = true;
-                    updateStatus('connected', '✅ Connected');
-                    log('info', '✅ Connected to ' + url);
-                    document.getElementById('connectBtn').disabled = true;
-                    document.getElementById('disconnectBtn').disabled = false;
-                    document.getElementById('createBtn').disabled = false;
-                    document.getElementById('joinBtn').disabled = false;
-                };
-
-                ws.onmessage = (event) => {
-                    try {
-                        const data = JSON.parse(event.data);
-                        handleMessage(data);
-                    } catch (e) {
-                        log('error', 'Parse error: ' + e.message);
-                    }
-                };
-
-                ws.onerror = () => {
-                    log('error', '❌ Connection error');
-                    updateStatus('disconnected', '❌ Connection error');
-                };
-
-                ws.onclose = () => {
-                    isConnected = false;
-                    updateStatus('disconnected', '❌ Disconnected');
-                    log('info', '🔌 Disconnected');
-                    cleanupWebRTC();
-                };
-
-            } catch (e) {
-                log('error', 'Connection failed: ' + e.message);
-                updateStatus('disconnected', '❌ Failed');
-            }
-        }
-
-        function disconnect() {
-            if (ws) ws.close();
-        }
-
-        function send(data) {
-            if (ws && isConnected) {
-                ws.send(JSON.stringify(data));
-                log('sent', '📤 ' + data.type);
-            }
-        }
-
-        function handleMessage(data) {
-            log('received', '📥 ' + data.type);
-
-            switch (data.type) {
-                case 'ROOM_CREATED':
-                case 'JOINED_ROOM':
-                    handleRoomJoined(data);
-                    break;
-                case 'WEBRTC_PEERS':
-                    handleWebRTCPeers(data);
-                    break;
-                case 'WEBRTC_OFFER':
-                    handleWebRTCOffer(data);
-                    break;
-                case 'WEBRTC_ANSWER':
-                    handleWebRTCAnswer(data);
-                    break;
-                case 'WEBRTC_ICE_CANDIDATE':
-                    handleWebRTCICE(data);
-                    break;
-                case 'GAME_STARTED':
-                    document.getElementById('gameStatus').textContent = '🎮 Game started!';
-                    break;
-                case 'YOUR_WORD':
-                    document.getElementById('displayWord').textContent = data.word;
-                    document.getElementById('wordDisplay').classList.remove('hidden');
-                    isMyTurn = true;
-                    break;
-                case 'DRAW_UPDATE':
-                    drawRemoteStroke(data);
-                    break;
-                case 'CHAT_MESSAGE':
-                    addChatMessage('player', data.playerName + ': ' + data.message);
-                    break;
-                case 'CORRECT_GUESS':
-                    addChatMessage('correct', '✅ ' + data.playerName + ' guessed correctly!');
-                    ctx.clearRect(0, 0, canvas.width, canvas.height);
-                    break;
-                case 'PLAYER_LEFT':
-                    if (peerConnections.has(data.playerID)) {
-                        peerConnections.get(data.playerID).close();
-                        peerConnections.delete(data.playerID);
-                    }
-                    break;
-            }
-        }
-
-        async function handleRoomJoined(data) {
-            myPlayerID = data.playerID;
-            myRoomID = data.roomID;
-            myPlayerName = data.playerName;
-            isHost = (data.type === 'ROOM_CREATED');
-
-            document.getElementById('mainMenu').classList.add('hidden');
-            document.getElementById('gameScreen').classList.remove('hidden');
-            document.getElementById('displayRoomID').textContent = myRoomID;
-            document.getElementById('displayRound').textContent = '0/3';
-
-            if (isHost) {
-                document.getElementById('startBtn').disabled = false;
-            }
-
-            // Initialize audio
-            await initAudio();
-
-            addChatMessage('system', '✅ Joined room: ' + myRoomID);
-            log('info', '🎉 Room: ' + myRoomID);
-        }
-
-        // ==================== GAME ACTIONS ====================
-
-        async function createRoom() {
+        // Game Actions
+        function createRoom() {
             const playerName = document.getElementById('playerName').value.trim();
             if (!playerName) {
                 alert('Please enter your name');
                 return;
             }
-            send({ type: 'CREATE_ROOM', playerName: playerName });
+            ws.send(JSON.stringify({ type: 'CREATE_ROOM', playerName: playerName }));
         }
 
-        async function joinRoom() {
+        function joinRoom() {
             const playerName = document.getElementById('playerName').value.trim();
             const roomCode = document.getElementById('roomCode').value.trim().toUpperCase();
             if (!playerName || !roomCode) {
                 alert('Please enter your name and room code');
                 return;
             }
-            send({ type: 'JOIN_ROOM', playerName: playerName, roomID: roomCode });
+            ws.send(JSON.stringify({ type: 'JOIN_ROOM', playerName: playerName, roomID: roomCode }));
         }
 
         function startGame() {
-            send({ type: 'START_GAME' });
+            ws.send(JSON.stringify({ type: 'START_GAME' }));
         }
 
         function leaveRoom() {
-            if (confirm('Leave room?')) {
-                send({ type: 'LEAVE_ROOM' });
+            if (confirm('Are you sure you want to leave?')) {
+                ws.send(JSON.stringify({ type: 'LEAVE_ROOM' }));
                 cleanupWebRTC();
-                document.getElementById('mainMenu').classList.remove('hidden');
-                document.getElementById('gameScreen').classList.add('hidden');
+                document.getElementById('gamePage').classList.remove('active');
+                document.getElementById('landingPage').classList.add('active');
+                // Reset game state
+                myPlayerID = null;
+                myRoomID = null;
+                isHost = false;
+                isMyTurn = false;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                document.getElementById('chatMessages').innerHTML = '';
             }
         }
 
-        function sendGuess() {
-            const input = document.getElementById('guessInput');
-            const guess = input.value.trim();
-            if (!guess) return;
+        function sendMessage() {
+            const input = document.getElementById('chatInput');
+            const message = input.value.trim();
+            if (!message) return;
 
             if (isMyTurn) {
-                send({ type: 'CHAT', message: guess });
+                ws.send(JSON.stringify({ type: 'CHAT', message: message }));
             } else {
-                send({ type: 'GUESS', guess: guess });
+                ws.send(JSON.stringify({ type: 'GUESS', guess: message }));
             }
             input.value = '';
         }
 
-        function handleGuessKey(event) {
+        function handleChatKey(event) {
             if (event.key === 'Enter') {
-                sendGuess();
+                sendMessage();
             }
         }
 
-        // ==================== UI HELPERS ====================
-
+        // UI Helpers
         function addChatMessage(type, message) {
-            const container = document.getElementById('chatContainer');
+            const container = document.getElementById('chatMessages');
             const div = document.createElement('div');
-            div.style.margin = '5px 0';
-            div.style.padding = '5px';
-            div.style.borderRadius = '5px';
-            
-            if (type === 'system') {
-                div.style.background = '#d1ecf1';
-                div.style.color = '#0c5460';
-            } else if (type === 'correct') {
-                div.style.background = '#d4edda';
-                div.style.color = '#155724';
-            } else {
-                div.style.background = '#f8f9fa';
-            }
-            
+            div.className = `chat-message ${type}`;
             div.textContent = message;
             container.appendChild(div);
             container.scrollTop = container.scrollHeight;
         }
 
-        function updateStatus(status, message) {
-            const statusDiv = document.getElementById('status');
-            statusDiv.className = 'status ' + status;
-            statusDiv.textContent = message;
-        }
-
-        function log(type, message) {
-            const logDiv = document.getElementById('log');
-            const entry = document.createElement('div');
-            const timestamp = new Date().toLocaleTimeString();
-            entry.textContent = '[' + timestamp + '] ' + message;
-            logDiv.appendChild(entry);
-            logDiv.scrollTop = logDiv.scrollHeight;
-        }
-
-        function clearLog() {
-            document.getElementById('log').innerHTML = '';
-        }
+        // Auto-uppercase room code
+        document.getElementById('roomCode').addEventListener('input', (e) => {
+            e.target.value = e.target.value.toUpperCase();
+        });
     </script>
 </body>
 </html>

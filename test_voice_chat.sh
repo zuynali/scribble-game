@@ -51,7 +51,7 @@ check_port() {
 
 # Function to start server
 start_server() {
-    local port=${1:-8080}
+    local port=${1:-8000}
     
     print_info "Starting server on port $port..."
     
@@ -249,7 +249,7 @@ case "${1:-help}" in
         start_server
         open_client
         print_header "Ready for Testing!"
-        print_info "Server: ws://localhost:8080/ws"
+        print_info "Server: ws://localhost:8000/ws"
         print_info "Client: http://localhost:8000/test_client_voice.html"
         echo ""
         print_info "Testing Instructions:"
