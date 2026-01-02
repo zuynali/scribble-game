@@ -73,7 +73,7 @@ int main(int argc, char* argv[]) {
         std::cout << std::endl;
 
         // Get port from arguments or use default
-        int port = 8080;
+        int port = 8000;
         if (argc > 1) {
             port = std::atoi(argv[1]);
         }

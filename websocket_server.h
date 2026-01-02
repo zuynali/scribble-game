@@ -702,7 +702,7 @@ public:
     {
         try
         {
-            // âœ… Stop timer first
+            // Stop timer first
             stopTurnTimer(roomID);
 
             Room room = db.getRoom(roomID);
@@ -942,7 +942,7 @@ public:
                 broadcastToRoom(roomID, broadcast);
             }
 
-            // âœ… Send confirmation to leaving player
+            //  Send confirmation to leaving player
             json response = {
                 {"type", "LEFT_ROOM"},
                 {"message", "You left the room"}};
@@ -961,7 +961,6 @@ public:
         handleLeaveRoom(conn);
     }
 
-    // In WebSocketServer class private section (around line 50), add:
     void broadcastScores(const std::string &roomID);
 
     void setupRoutes(crow::SimpleApp &app)

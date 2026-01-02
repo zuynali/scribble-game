@@ -147,7 +147,7 @@ public:
         return true;
     }
 
-    // âœ… FIXED: Room operations - no more dangling pointer!
+    //  FIXED: Room operations - no more dangling pointer!
     bool createRoom(const Room& room) {
         std::string serialized = room.serialize();
         roomBTree->insert(room.roomID, serialized);
@@ -155,7 +155,7 @@ public:
         return true;
     }
 
-    // âœ… FIXED: Returns by value safely
+    //  FIXED: Returns by value safely
     Room getRoom(const std::string& roomID) {
         // First try cache
         std::string* data = activeRooms->search(roomID);
